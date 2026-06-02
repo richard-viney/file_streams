@@ -464,7 +464,74 @@ pub fn closed_raw_stream_test() {
     == Error(file_stream_error.Einval)
   assert file_stream.sync(stream) == Error(file_stream_error.Einval)
   assert file_stream.read_file_info(stream) == Error(file_stream_error.Einval)
+  assert file_stream.truncate(stream) == Error(file_stream_error.Einval)
   assert file_stream.close(stream) == Error(file_stream_error.Einval)
 
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+pub fn truncate_test() {
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Write,
+      file_open_mode.Raw,
+    ])
+
+  let assert Ok(info) = file_stream.read_file_info(stream)
+  assert info.type_ == option.Some(file_type.Regular)
+  assert info.size == option.Some(0)
+
+  // Truncating at a position past the end of the file extends it
+  let file_size = 4096
+  assert file_stream.position(stream, file_stream.BeginningOfFile(file_size))
+    == Ok(file_size)
+  assert file_stream.truncate(stream) == Ok(Nil)
+
+  let assert Ok(info) = file_stream.read_file_info(stream)
+  assert info.size == option.Some(file_size)
+
+  // Truncating at a position before the end of the file shortens it
+  assert file_stream.position(stream, file_stream.BeginningOfFile(0)) == Ok(0)
+  assert file_stream.truncate(stream) == Ok(Nil)
+
+  let assert Ok(info) = file_stream.read_file_info(stream)
+  assert info.size == option.Some(0)
+
+  // Seeks relative to the end of the file use the new size
+  assert file_stream.write_bytes(stream, <<"0123456789">>) == Ok(Nil)
+  assert file_stream.position(stream, file_stream.BeginningOfFile(4)) == Ok(4)
+  assert file_stream.truncate(stream) == Ok(Nil)
+  assert file_stream.position(stream, file_stream.EndOfFile(0)) == Ok(4)
+  assert file_stream.write_bytes(stream, <<"ab">>) == Ok(Nil)
+
+  assert file_stream.close(stream) == Ok(Nil)
+  assert simplifile.read_bits(tmp_file_name) == Ok(<<"0123ab">>)
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+pub fn truncate_append_test() {
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Append,
+      file_open_mode.Raw,
+    ])
+
+  // Appending moves the position to the end of the file, so truncating here
+  // leaves the file unchanged
+  assert file_stream.write_bytes(stream, <<"0123456789">>) == Ok(Nil)
+  assert file_stream.position(stream, file_stream.CurrentLocation(0)) == Ok(10)
+  assert file_stream.truncate(stream) == Ok(Nil)
+
+  let assert Ok(info) = file_stream.read_file_info(stream)
+  assert info.size == option.Some(10)
+
+  // Shrink, then check that appends go to the new end of the file
+  assert file_stream.position(stream, file_stream.BeginningOfFile(4)) == Ok(4)
+  assert file_stream.truncate(stream) == Ok(Nil)
+  assert file_stream.write_bytes(stream, <<"ab">>) == Ok(Nil)
+  assert file_stream.position(stream, file_stream.CurrentLocation(0)) == Ok(6)
+
+  assert file_stream.close(stream) == Ok(Nil)
+  assert simplifile.read_bits(tmp_file_name) == Ok(<<"0123ab">>)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }

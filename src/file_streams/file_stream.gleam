@@ -400,6 +400,28 @@ fn file_read_file_info(
   FileStreamError,
 )
 
+/// Truncates a file stream that was opened for writing at its current
+/// position, so that the file ends at that position. If the current position is
+/// past the end of the file then the file is extended to that size, with the
+/// new bytes reading as zeros.
+///
+/// When a file stream is opened in append mode, each write moves the position
+/// to the end of the file, so call [`position()`](#position) first to choose
+/// where to truncate.
+///
+/// Returns `Error(Einval)` if the file stream has been closed.
+///
+pub fn truncate(stream: FileStream) -> Result(Nil, FileStreamError) {
+  case file_truncate(stream.io_device) {
+    raw_result.Ok -> Ok(Nil)
+    raw_result.Error(e) -> Error(e)
+  }
+}
+
+@external(erlang, "file", "truncate")
+@external(javascript, "../file_streams_ffi.mjs", "file_truncate")
+fn file_truncate(io_device: IoDevice) -> RawResult
+
 /// Reads bytes from a file stream. The returned number of bytes may be fewer
 /// than the number that was requested if the end of the file stream was
 /// reached.

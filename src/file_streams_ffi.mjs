@@ -4,6 +4,7 @@ import {
   existsSync,
   fstatSync,
   fsyncSync,
+  ftruncateSync,
   openSync,
   readSync,
   statSync,
@@ -203,9 +204,12 @@ export function file_write(io_device, data) {
       position,
     );
 
-    // Update the file's size and position depending if it is in append mode
+    // Update the file's size and position depending if it is in append mode.
+    // Appending moves the position to the end of the file, which matches
+    // Erlang.
     if (io_device.mode_append) {
       io_device.size += bytes_written;
+      io_device.position = io_device.size;
     } else {
       io_device.position += bytes_written;
       if (io_device.position > io_device.size) {
@@ -355,6 +359,24 @@ export function file_sync(io_device) {
 
   try {
     fsyncSync(io_device.fd);
+
+    return new raw_result.Ok();
+  } catch (e) {
+    return new raw_result.Error(map_error(e));
+  }
+}
+
+export function file_truncate(io_device) {
+  if (is_closed(io_device)) {
+    return new raw_result.Error(FileStreamError$Einval());
+  }
+
+  try {
+    ftruncateSync(io_device.fd, io_device.position);
+
+    // Keep the cached size in sync so that later seeks relative to the end of
+    // the file and appends use the new size
+    io_device.size = io_device.position;
 
     return new raw_result.Ok();
   } catch (e) {
