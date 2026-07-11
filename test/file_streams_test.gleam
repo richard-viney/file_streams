@@ -1,9 +1,13 @@
+import file_streams/file_access
 import file_streams/file_open_mode
 import file_streams/file_stream
 import file_streams/file_stream_error
+import file_streams/file_type
 @target(erlang)
 import file_streams/text_encoding
 import gleam/bit_array
+import gleam/int
+import gleam/option
 import gleam/string
 import gleeunit
 import simplifile
@@ -403,5 +407,64 @@ pub fn sync_test() {
   assert file_stream.sync(stream) == Ok(Nil)
 
   assert file_stream.close(stream) == Ok(Nil)
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+pub fn read_file_info_raw_test() {
+  read_file_info_test_helper([file_open_mode.Read, file_open_mode.Raw])
+}
+
+pub fn read_file_info_test() {
+  read_file_info_test_helper([file_open_mode.Read])
+}
+
+fn read_file_info_test_helper(modes: List(file_open_mode.FileOpenMode)) {
+  // Use a non-ASCII message so that the byte size differs from the length
+  let message = "Test 👻"
+  assert simplifile.write(tmp_file_name, message) == Ok(Nil)
+
+  let assert Ok(stream) = file_stream.open(tmp_file_name, modes)
+
+  let assert Ok(info) = file_stream.read_file_info(stream)
+  assert info.type_ == option.Some(file_type.Regular)
+  assert info.size
+    == option.Some(bit_array.byte_size(bit_array.from_string(message)))
+  assert info.access == option.Some(file_access.ReadWrite)
+  assert info.links == option.Some(1)
+
+  // Times must be whole seconds since the Unix epoch on all targets
+  let assert option.Some(mtime) = info.mtime
+  assert mtime > 1_700_000_000
+  assert !string.contains(int.to_string(mtime), ".")
+  let assert option.Some(atime) = info.atime
+  assert !string.contains(int.to_string(atime), ".")
+  let assert option.Some(ctime) = info.ctime
+  assert !string.contains(int.to_string(ctime), ".")
+
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert file_stream.read_file_info(stream) == Error(file_stream_error.Einval)
+
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+pub fn closed_raw_stream_test() {
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Read,
+      file_open_mode.Write,
+      file_open_mode.Raw,
+    ])
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert file_stream.read_bytes(stream, 1) == Error(file_stream_error.Einval)
+  assert file_stream.write_bytes(stream, <<1>>)
+    == Error(file_stream_error.Einval)
+  assert file_stream.position(stream, file_stream.BeginningOfFile(0))
+    == Error(file_stream_error.Einval)
+  assert file_stream.sync(stream) == Error(file_stream_error.Einval)
+  assert file_stream.read_file_info(stream) == Error(file_stream_error.Einval)
+  assert file_stream.close(stream) == Error(file_stream_error.Einval)
+
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }

@@ -1,6 +1,8 @@
 import {
   closeSync,
+  constants,
   existsSync,
+  fstatSync,
   fsyncSync,
   openSync,
   readSync,
@@ -8,12 +10,26 @@ import {
   writeSync,
 } from "node:fs";
 import { BitArray$BitArray, Result$Ok, Result$Error } from "./gleam.mjs";
+import { Option$Some } from "../gleam_stdlib/gleam/option.mjs";
+import {
+  FileAccess$NoAccess,
+  FileAccess$Read,
+  FileAccess$ReadWrite,
+  FileAccess$Write,
+} from "./file_streams/file_access.mjs";
 import {
   FileOpenMode$isAppend,
   FileOpenMode$isEncoding,
   FileOpenMode$isRead,
   FileOpenMode$isWrite,
 } from "./file_streams/file_open_mode.mjs";
+import {
+  FileType$Device,
+  FileType$Directory,
+  FileType$Other,
+  FileType$Regular,
+  FileType$Symlink,
+} from "./file_streams/file_type.mjs";
 import {
   Location$isCur,
   Location$isEof,
@@ -111,7 +127,18 @@ export function file_open(filename, mode) {
   }
 }
 
+// A closed file stream has its fd set to -1 by `file_close()`. Operations on a
+// closed file stream return `Einval`, which matches Erlang's behavior for a
+// closed raw file stream.
+function is_closed(io_device) {
+  return io_device.fd === -1;
+}
+
 export function file_read(io_device, byte_count) {
+  if (is_closed(io_device)) {
+    return RawReadResult$Error(FileStreamError$Einval());
+  }
+
   try {
     // Reading zero bytes always succeeds
     if (byte_count === 0) {
@@ -150,7 +177,7 @@ export function file_read(io_device, byte_count) {
 }
 
 export function file_write(io_device, data) {
-  if (data.bitSize % 8 !== 0) {
+  if (is_closed(io_device) || data.bitSize % 8 !== 0) {
     return new raw_result.Error(FileStreamError$Einval());
   }
 
@@ -198,6 +225,10 @@ export function file_write(io_device, data) {
 }
 
 export function file_close(io_device) {
+  if (is_closed(io_device)) {
+    return new raw_result.Error(FileStreamError$Einval());
+  }
+
   try {
     closeSync(io_device.fd);
 
@@ -210,6 +241,10 @@ export function file_close(io_device) {
 }
 
 export function file_position(io_device, location) {
+  if (is_closed(io_device)) {
+    return Result$Error(FileStreamError$Einval());
+  }
+
   let new_position = location.offset;
   if (Location$isEof(location)) {
     new_position += io_device.size;
@@ -226,7 +261,98 @@ export function file_position(io_device, location) {
   return Result$Ok(io_device.position);
 }
 
+function check_type(stats) {
+  if (stats.isBlockDevice() || stats.isCharacterDevice()) {
+    return FileType$Device();
+  }
+
+  if (stats.isDirectory()) {
+    return FileType$Directory();
+  }
+
+  if (stats.isFile()) {
+    return FileType$Regular();
+  }
+
+  if (stats.isSymbolicLink()) {
+    return FileType$Symlink();
+  }
+
+  return FileType$Other();
+}
+
+function check_access(stats) {
+  let read, write;
+
+  let { S_IRUSR, S_IWUSR, S_IRGRP, S_IWGRP, S_IROTH, S_IWOTH } = constants;
+  let mode = stats.mode;
+
+  // On Windows there are no POSIX user and group IDs, and the mode's owner bits
+  // reflect the file's read-only attribute. This matches Erlang on Windows.
+  const proc = globalThis.process;
+  if (
+    typeof proc?.geteuid !== "function" ||
+    typeof proc?.getegid !== "function" ||
+    stats.uid === proc.geteuid()
+  ) {
+    read = (mode & S_IRUSR) !== 0;
+    write = (mode & S_IWUSR) !== 0;
+  } else if (stats.gid === proc.getegid()) {
+    read = (mode & S_IRGRP) !== 0;
+    write = (mode & S_IWGRP) !== 0;
+  } else {
+    read = (mode & S_IROTH) !== 0;
+    write = (mode & S_IWOTH) !== 0;
+  }
+
+  if (read && write) {
+    return FileAccess$ReadWrite();
+  }
+
+  if (read) {
+    return FileAccess$Read();
+  }
+
+  if (write) {
+    return FileAccess$Write();
+  }
+
+  return FileAccess$NoAccess();
+}
+
+export function file_read_file_info(io_device) {
+  if (is_closed(io_device)) {
+    return Result$Error(FileStreamError$Einval());
+  }
+
+  try {
+    let stats = fstatSync(io_device.fd);
+
+    return Result$Ok([
+      Option$Some(stats.size),
+      Option$Some(check_type(stats)),
+      Option$Some(check_access(stats)),
+      Option$Some(Math.floor(stats.atimeMs / 1000)),
+      Option$Some(Math.floor(stats.mtimeMs / 1000)),
+      Option$Some(Math.floor(stats.ctimeMs / 1000)),
+      Option$Some(stats.mode),
+      Option$Some(stats.nlink),
+      Option$Some(stats.dev),
+      Option$Some(stats.rdev),
+      Option$Some(stats.ino),
+      Option$Some(stats.uid),
+      Option$Some(stats.gid),
+    ]);
+  } catch (e) {
+    return Result$Error(map_error(e));
+  }
+}
+
 export function file_sync(io_device) {
+  if (is_closed(io_device)) {
+    return new raw_result.Error(FileStreamError$Einval());
+  }
+
   try {
     fsyncSync(io_device.fd);
 
