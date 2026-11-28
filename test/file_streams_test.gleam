@@ -726,3 +726,31 @@ pub fn write_chars_after_no_translation_test() {
 
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
+
+@target(erlang)
+/// When multiple encodings are specified the last one is used.
+///
+pub fn multiple_encodings_test() {
+  assert simplifile.write(tmp_file_name, "Test") == Ok(Nil)
+
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Read,
+      file_open_mode.Encoding(text_encoding.Unicode),
+      file_open_mode.Encoding(text_encoding.Latin1),
+    ])
+  assert file_stream.read_bytes(stream, 4) == Ok(<<"Test">>)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Read,
+      file_open_mode.Encoding(text_encoding.Latin1),
+      file_open_mode.Encoding(text_encoding.Unicode),
+    ])
+  assert file_stream.read_bytes(stream, 4) == Error(file_stream_error.Enotsup)
+  assert file_stream.read_chars(stream, 4) == Ok("Test")
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}

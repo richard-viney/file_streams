@@ -43,9 +43,11 @@ pub fn open(
 ) -> Result(FileStream, FileStreamError) {
   let is_raw = modes |> list.contains(file_open_mode.Raw)
 
-  // Find the text encoding, if one was specified
+  // Find the text encoding, if one was specified. If more than one is specified
+  // then the last one is used, which matches Erlang.
   let encoding =
     modes
+    |> list.reverse
     |> list.find_map(fn(m) {
       case m {
         file_open_mode.Encoding(e) -> Ok(e)
