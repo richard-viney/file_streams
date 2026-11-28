@@ -47,12 +47,12 @@ pub fn read_ints_and_floats_test() {
           9_007_199_254_740_991:little-int-size(64),
           9_007_199_254_740_991:big-int-size(64),
         >>,
-        // 32-bit floats
+        // 32-bit and 64-bit floats
         <<
           1.5:little-float-size(32), 1.5:big-float-size(32),
           2.5:little-float-size(64), 2.5:big-float-size(64),
         >>,
-        // 64-bit floats
+        // 64-bit floats read with read_list()
         <<
           1.0:little-float-size(64), 2.0:little-float-size(64),
           3.0:little-float-size(64),
@@ -536,6 +536,22 @@ pub fn truncate_append_test() {
 
   assert file_stream.close(stream) == Ok(Nil)
   assert simplifile.read_bits(tmp_file_name) == Ok(<<"0123ab">>)
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+pub fn read_int64_test() {
+  assert simplifile.write_bits(tmp_file_name, <<
+      -9_007_199_254_740_991:little-int-size(64),
+      -9_007_199_254_740_991:big-int-size(64),
+    >>)
+    == Ok(Nil)
+
+  let assert Ok(stream) = file_stream.open_read(tmp_file_name)
+
+  assert file_stream.read_int64_le(stream) == Ok(-9_007_199_254_740_991)
+  assert file_stream.read_int64_be(stream) == Ok(-9_007_199_254_740_991)
+
+  assert file_stream.close(stream) == Ok(Nil)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
 
