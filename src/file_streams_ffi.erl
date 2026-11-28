@@ -1,16 +1,96 @@
 -module(file_streams_ffi).
--export([file_read_file_info/1, io_get_line/1, io_get_chars/2, io_put_chars/2]).
+-export([
+    file_open/2,
+    file_close/1,
+    file_position/2,
+    file_write/2,
+    file_sync/1,
+    file_truncate/1,
+    file_read/2,
+    file_read_line/1,
+    file_read_file_info/1,
+    io_setopts/2,
+    io_get_line/1,
+    io_get_chars/2,
+    io_put_chars/2
+]).
 
 -include_lib("kernel/include/file.hrl").
 
-optional(undefined) -> none;
-optional(Value) -> {some, Value}.
-
-% Converts a `file_info` access value to the corresponding `FileAccess` variant.
-% Only `none` differs, because the Gleam variant is named `NoAccess`.
+% The atoms of the `FileStreamError` variants that have no fields. The
+% `NoTranslation` variant is a `{no_translation, From, To}` tuple.
 %
-file_access(none) -> no_access;
-file_access(Access) -> Access.
+-define(FILE_STREAM_ERRORS, [
+    eacces, eagain, ebadf, ebadmsg, ebusy, edeadlk, edeadlock, edquot, eexist,
+    efault, efbig, eftype, eintr, einval, eio, eisdir, eloop, emfile, emlink,
+    emultihop, enametoolong, enfile, enobufs, enodev, enolck, enolink, enoent,
+    enomem, enospc, enosr, enostr, enosys, enotblk, enotdir, enotsup, enxio,
+    eopnotsupp, eoverflow, eperm, epipe, erange, erofs, espipe, esrch, estale,
+    etxtbsy, exdev, eof, invalid_unicode
+]).
+
+% Converts the result of a `file` or `io` function so that any error reason is
+% a valid `FileStreamError`. Successful results are returned unchanged.
+%
+result({error, Reason}) -> {error, error_reason(Reason)};
+result(Result) -> Result.
+
+% Converts an error reason to a valid `FileStreamError`:
+%
+% - `terminated` is returned when using a closed non-raw file stream, and
+%   `badarg` is returned for invalid arguments, e.g. a negative byte count or a
+%   filename containing a null byte. Both are converted to `einval`, which is
+%   what a closed raw file stream returns.
+%
+% - Any other unrecognized error reason is converted to `eio`.
+%
+error_reason({no_translation, _, _} = Reason) ->
+    Reason;
+error_reason(terminated) ->
+    einval;
+error_reason(badarg) ->
+    einval;
+error_reason(Reason) ->
+    case lists:member(Reason, ?FILE_STREAM_ERRORS) of
+        true -> Reason;
+        false -> eio
+    end.
+
+file_open(Filename, Modes) ->
+    result(file:open(Filename, Modes)).
+
+% `file:close/1` returns `ok` for a non-raw file stream that is already closed,
+% so check for this and return `einval` instead, which is what a closed raw file
+% stream returns.
+%
+file_close(Device) when is_pid(Device), node(Device) =:= node() ->
+    case is_process_alive(Device) of
+        true -> result(file:close(Device));
+        false -> {error, einval}
+    end;
+file_close(Device) ->
+    result(file:close(Device)).
+
+file_position(Device, Location) ->
+    result(file:position(Device, Location)).
+
+file_write(Device, Bytes) ->
+    result(file:write(Device, Bytes)).
+
+file_sync(Device) ->
+    result(file:sync(Device)).
+
+file_truncate(Device) ->
+    result(file:truncate(Device)).
+
+file_read(Device, Count) ->
+    result(file:read(Device, Count)).
+
+file_read_line(Device) ->
+    result(file:read_line(Device)).
+
+io_setopts(Device, Opts) ->
+    result(io:setopts(Device, Opts)).
 
 % Wraps file:read_file_info to return the fields of the `#file_info{}` record as
 % a tuple, with each field converted to an `Option` because Erlang uses
@@ -39,11 +119,7 @@ file_read_file_info(Device) ->
             optional(FileInfo#file_info.uid),
             optional(FileInfo#file_info.gid)}};
 
-        % A closed non-raw file stream returns `terminated`, which isn't a
-        % `FileStreamError`. Return `einval` instead, which is what a closed raw
-        % file stream returns.
-        {error, terminated} -> {error, einval};
-        {error, Error} -> {error, Error}
+        {error, Reason} -> {error, error_reason(Reason)}
     end.
 
 % Calling `file:read_file_info/2` on a raw file stream opened with
@@ -65,12 +141,21 @@ read_handle_info(
 read_handle_info(Device, Opts) ->
     file:read_file_info(Device, Opts).
 
+optional(undefined) -> none;
+optional(Value) -> {some, Value}.
+
+% Converts a `file_info` access value to the corresponding `FileAccess` variant.
+% Only `none` differs, because the Gleam variant is named `NoAccess`.
+%
+file_access(none) -> no_access;
+file_access(Access) -> Access.
+
 % Wraps io:get_line to return `{ok, Data}` on success instead of just `Data`
 %
 io_get_line(Device) ->
     case io:get_line(Device, "") of
         eof -> eof;
-        {error, Reason} -> {error, Reason};
+        {error, Reason} -> {error, error_reason(Reason)};
         Data -> {ok, Data}
     end.
 
@@ -79,19 +164,22 @@ io_get_line(Device) ->
 io_get_chars(Device, Count) ->
     case io:get_chars(Device, "", Count) of
         eof -> eof;
-        {error, Reason} -> {error, Reason};
+        {error, Reason} -> {error, error_reason(Reason)};
         Data -> {ok, Data}
     end.
 
 % Wraps io:put_chars to return `{ok, nil}` on success instead of just `ok`, and
-% to return the no_translation exception as an error.
+% to return its exceptions as errors. The `no_translation` exception occurs when
+% writing characters that can't be represented in the file stream's encoding,
+% and the `terminated` exception occurs when the file stream is closed.
 %
 io_put_chars(Device, CharData) ->
     try
         case io:put_chars(Device, CharData) of
             ok -> {ok, nil};
-            {error, Reason} -> {error, Reason}
+            {error, Reason} -> {error, error_reason(Reason)}
         end
     catch
-        error:no_translation -> {error, {no_translation, unicode, latin1}}
+        error:no_translation -> {error, {no_translation, unicode, latin1}};
+        error:Exception -> {error, error_reason(Exception)}
     end.

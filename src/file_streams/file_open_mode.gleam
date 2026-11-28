@@ -49,8 +49,11 @@ pub type FileOpenMode {
   /// [`file_stream.read_chars()`](./file_stream.html#read_chars), and
   /// [`file_stream.write_chars()`](./file_stream.html#write_chars) functions.
   ///
-  /// If characters are written that can't be converted to the specified
-  /// encoding then an error occurs and the file is closed.
+  /// If characters are read or written that can't be converted from or to the
+  /// specified encoding then an error occurs and the file is closed.
+  /// Subsequent operations on the file stream, including
+  /// [`file_stream.close()`](./file_stream.html#close), return
+  /// `Error(Einval)`.
   ///
   /// This option is not allowed when `Raw` is specified.
   ///

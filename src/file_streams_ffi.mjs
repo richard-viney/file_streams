@@ -147,7 +147,7 @@ export function file_open(filename, mode) {
 
 // A closed file stream has its fd set to -1 by `file_close()`. Operations on a
 // closed file stream return `Einval`, which matches Erlang's behavior for a
-// closed raw file stream.
+// closed file stream.
 function is_closed(io_device) {
   return io_device.fd === -1;
 }

@@ -255,7 +255,8 @@ pub fn read_invalid_utf8_test() {
       text_encoding.Unicode,
     ))
 
-  assert file_stream.close(stream) == Ok(Nil)
+  // The failed translation closed the file stream
+  assert file_stream.close(stream) == Error(file_stream_error.Einval)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
 
@@ -293,7 +294,8 @@ pub fn write_latin1_test() {
       text_encoding.Latin1,
     ))
 
-  assert file_stream.close(stream) == Ok(Nil)
+  // The failed translation closed the file stream
+  assert file_stream.close(stream) == Error(file_stream_error.Einval)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
 
@@ -350,7 +352,8 @@ pub fn read_utf32be_test() {
   assert file_stream.read_chars(stream, 1)
     == Error(file_stream_error.InvalidUnicode)
 
-  assert file_stream.close(stream) == Ok(Nil)
+  // The failed translation closed the file stream
+  assert file_stream.close(stream) == Error(file_stream_error.Einval)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
 
@@ -630,5 +633,61 @@ pub fn read_file_info_delayed_write_test() {
   assert file_stream.read_file_info(stream) == Error(file_stream_error.Einval)
 
   assert simplifile.read(tmp_file_name) == Ok("0123456789ab")
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+/// Test that a closed file stream that isn't in raw mode returns `Einval`,
+/// which is the same as a closed raw file stream.
+///
+pub fn closed_stream_test() {
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [file_open_mode.Read, file_open_mode.Write])
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert file_stream.read_bytes(stream, 1) == Error(file_stream_error.Einval)
+  assert file_stream.write_bytes(stream, <<1>>)
+    == Error(file_stream_error.Einval)
+  assert file_stream.position(stream, file_stream.BeginningOfFile(0))
+    == Error(file_stream_error.Einval)
+  assert file_stream.sync(stream) == Error(file_stream_error.Einval)
+  assert file_stream.read_file_info(stream) == Error(file_stream_error.Einval)
+  assert file_stream.truncate(stream) == Error(file_stream_error.Einval)
+  assert file_stream.close(stream) == Error(file_stream_error.Einval)
+
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+@target(erlang)
+pub fn closed_stream_text_test() {
+  let assert Ok(stream) =
+    file_stream.open_write_text(tmp_file_name, text_encoding.Unicode)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert file_stream.read_line(stream) == Error(file_stream_error.Einval)
+  assert file_stream.read_chars(stream, 1) == Error(file_stream_error.Einval)
+  assert file_stream.write_chars(stream, "Test")
+    == Error(file_stream_error.Einval)
+  assert file_stream.set_encoding(stream, text_encoding.Latin1)
+    == Error(file_stream_error.Einval)
+
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+@target(erlang)
+/// A failed translation closes the file stream.
+///
+pub fn write_chars_after_no_translation_test() {
+  let assert Ok(stream) =
+    file_stream.open_write_text(tmp_file_name, text_encoding.Latin1)
+
+  assert file_stream.write_chars(stream, "日本")
+    == Error(file_stream_error.NoTranslation(
+      text_encoding.Unicode,
+      text_encoding.Latin1,
+    ))
+  assert file_stream.write_chars(stream, "Test")
+    == Error(file_stream_error.Einval)
+  assert file_stream.close(stream) == Error(file_stream_error.Einval)
+
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }

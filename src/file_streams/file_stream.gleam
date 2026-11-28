@@ -76,7 +76,7 @@ pub fn open(
   Ok(FileStream(io_device, encoding))
 }
 
-@external(erlang, "file", "open")
+@external(erlang, "file_streams_ffi", "file_open")
 @external(javascript, "../file_streams_ffi.mjs", "file_open")
 fn do_open(
   filename: String,
@@ -186,7 +186,7 @@ pub fn close(stream: FileStream) -> Result(Nil, FileStreamError) {
   }
 }
 
-@external(erlang, "file", "close")
+@external(erlang, "file_streams_ffi", "file_close")
 @external(javascript, "../file_streams_ffi.mjs", "file_close")
 fn file_close(io_device: IoDevice) -> RawResult
 
@@ -212,7 +212,7 @@ pub fn set_encoding(
   }
 }
 
-@external(erlang, "io", "setopts")
+@external(erlang, "file_streams_ffi", "io_setopts")
 @external(javascript, "../file_streams_ffi.mjs", "io_setopts")
 fn io_setopts(io_device: IoDevice, opts: List(FileOpenMode)) -> RawResult
 
@@ -255,7 +255,7 @@ pub fn position(
   file_position(stream.io_device, location)
 }
 
-@external(erlang, "file", "position")
+@external(erlang, "file_streams_ffi", "file_position")
 @external(javascript, "../file_streams_ffi.mjs", "file_position")
 fn file_position(
   io_device: IoDevice,
@@ -289,7 +289,7 @@ pub fn write_bytes(
   }
 }
 
-@external(erlang, "file", "write")
+@external(erlang, "file_streams_ffi", "file_write")
 @external(javascript, "../file_streams_ffi.mjs", "file_write")
 fn file_write(io_device: IoDevice, bytes: BitArray) -> RawResult
 
@@ -332,7 +332,7 @@ pub fn sync(stream: FileStream) -> Result(Nil, FileStreamError) {
   }
 }
 
-@external(erlang, "file", "sync")
+@external(erlang, "file_streams_ffi", "file_sync")
 @external(javascript, "../file_streams_ffi.mjs", "file_sync")
 fn file_sync(io_device: IoDevice) -> RawResult
 
@@ -418,7 +418,7 @@ pub fn truncate(stream: FileStream) -> Result(Nil, FileStreamError) {
   }
 }
 
-@external(erlang, "file", "truncate")
+@external(erlang, "file_streams_ffi", "file_truncate")
 @external(javascript, "../file_streams_ffi.mjs", "file_truncate")
 fn file_truncate(io_device: IoDevice) -> RawResult
 
@@ -449,7 +449,7 @@ pub fn read_bytes(
   }
 }
 
-@external(erlang, "file", "read")
+@external(erlang, "file_streams_ffi", "file_read")
 @external(javascript, "../file_streams_ffi.mjs", "file_read")
 fn file_read(io_device: IoDevice, byte_count: Int) -> RawReadResult(BitArray)
 
@@ -544,7 +544,7 @@ pub fn read_line(stream: FileStream) -> Result(String, FileStreamError) {
 @external(javascript, "../file_streams_ffi.mjs", "io_get_line")
 fn io_get_line(io_device: IoDevice) -> RawReadResult(String)
 
-@external(erlang, "file", "read_line")
+@external(erlang, "file_streams_ffi", "file_read_line")
 @external(javascript, "../file_streams_ffi.mjs", "file_read_line")
 fn file_read_line(io_device: IoDevice) -> RawReadResult(BitArray)
 
