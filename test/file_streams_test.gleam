@@ -594,3 +594,22 @@ pub fn end_of_file_position_test() {
   assert file_stream.close(stream_b) == Ok(Nil)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
+
+pub fn exclusive_test() {
+  let _ = simplifile.delete(tmp_file_name)
+
+  // Exclusive implies write
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [file_open_mode.Exclusive])
+  assert file_stream.write_bytes(stream, <<"Test">>) == Ok(Nil)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert file_stream.open(tmp_file_name, [
+      file_open_mode.Exclusive,
+      file_open_mode.Write,
+    ])
+    == Error(file_stream_error.Eexist)
+
+  assert simplifile.read(tmp_file_name) == Ok("Test")
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}

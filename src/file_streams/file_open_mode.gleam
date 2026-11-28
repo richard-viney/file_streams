@@ -68,8 +68,6 @@ pub type FileOpenMode {
   /// supporting `O_EXCL` properly, such as NFS. Do not depend on this option
   /// unless you know that the file system supports it (in general, local file
   /// systems are safe).
-  /// 
-  /// This mode is ignored on the JavaScript target.
   Exclusive
 
   /// Allows much faster access to a file, as no Erlang process is needed to

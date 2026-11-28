@@ -19,6 +19,7 @@ import {
 import {
   FileOpenMode$isAppend,
   FileOpenMode$isEncoding,
+  FileOpenMode$isExclusive,
   FileOpenMode$isRead,
   FileOpenMode$isWrite,
 } from "./file_streams/file_open_mode.mjs";
@@ -69,11 +70,13 @@ export function file_open(filename, mode) {
     return Result$Error(FileStreamError$Enotsup());
   }
 
-  // Read relevant settings from the mode. Append implies write, which matches
-  // Erlang.
+  // Read relevant settings from the mode. Append and exclusive both imply
+  // write, which matches Erlang.
   let mode_read = mode.some(FileOpenMode$isRead);
   const mode_append = mode.some(FileOpenMode$isAppend);
-  const mode_write = mode.some(FileOpenMode$isWrite) || mode_append;
+  const mode_exclusive = mode.some(FileOpenMode$isExclusive);
+  const mode_write =
+    mode.some(FileOpenMode$isWrite) || mode_append || mode_exclusive;
 
   // Default to read
   if (!mode_read && !mode_write) {
@@ -83,7 +86,8 @@ export function file_open(filename, mode) {
   // Determine the flags to open the file with. These match the flags Erlang
   // uses, notably the file is only truncated when it is opened for writing
   // without also being opened for reading or appending.
-  const { O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND } = constants;
+  const { O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND, O_EXCL } =
+    constants;
 
   let flags;
   if (mode_read && mode_write) {
@@ -104,6 +108,10 @@ export function file_open(filename, mode) {
 
   if (mode_append) {
     flags |= O_APPEND;
+  }
+
+  if (mode_exclusive) {
+    flags |= O_EXCL;
   }
 
   let fd;
