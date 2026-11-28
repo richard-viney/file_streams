@@ -10,7 +10,7 @@ pub type FileStreamError {
   /// Resource temporarily unavailable.
   Eagain
 
-  /// Bad file number
+  /// Bad file number.
   Ebadf
 
   /// Bad message.
@@ -23,7 +23,6 @@ pub type FileStreamError {
   Edeadlk
 
   /// On most architectures, same as `Edeadlk`. On some architectures, it
-  ///
   /// means "File locking deadlock error."
   Edeadlock
 
@@ -40,7 +39,6 @@ pub type FileStreamError {
   Efbig
 
   /// Inappropriate file type or format. Usually caused by trying to set the
-  ///
   /// "sticky bit" on a regular file (not a directory).
   Eftype
 
@@ -68,10 +66,10 @@ pub type FileStreamError {
   /// Multihop attempted.
   Emultihop
 
-  /// Filename too long
+  /// Filename too long.
   Enametoolong
 
-  /// File table overflow
+  /// File table overflow.
   Enfile
 
   /// No buffer space available.

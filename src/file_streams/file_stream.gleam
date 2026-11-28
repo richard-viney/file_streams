@@ -300,7 +300,8 @@ fn file_write(io_device: IoDevice, bytes: BitArray) -> RawResult
 ///
 /// For file streams opened in `Raw` mode, this function always writes UTF-8.
 ///
-/// This function is not supported on the JavaScript target.
+/// On the JavaScript target, this function is only supported for file streams
+/// opened in `Raw` mode.
 ///
 pub fn write_chars(
   stream: FileStream,
@@ -469,8 +470,7 @@ fn file_read(io_device: IoDevice, byte_count: Int) -> RawReadResult(BitArray)
 ///
 /// This function is supported when the file stream was opened in `Raw` mode or
 /// it uses the default `Latin1` text encoding. If this is not the case then use
-/// [`read_chars()`](#read_chars) or [`read_line()`](#read_line) should be used
-/// instead.
+/// [`read_chars()`](#read_chars) or [`read_line()`](#read_line) instead.
 ///
 pub fn read_bytes_exact(
   stream: FileStream,
@@ -501,8 +501,7 @@ pub fn read_bytes_exact(
 ///
 /// This function is supported when the file stream was opened in `Raw` mode or
 /// it uses the default `Latin1` text encoding. If this is not the case then use
-/// [`read_chars()`](#read_chars) or [`read_line()`](#read_line) should be used
-/// instead.
+/// [`read_chars()`](#read_chars) or [`read_line()`](#read_line) instead.
 ///
 pub fn read_remaining_bytes(
   stream: FileStream,
@@ -691,6 +690,9 @@ pub fn read_uint32_be(stream: FileStream) -> Result(Int, FileStreamError) {
 
 /// Reads a little-endian 64-bit signed integer from a file stream.
 ///
+/// On the JavaScript target, only values from `-(2^53 - 1)` to `2^53 - 1` are
+/// read exactly because larger integers can't be precisely represented.
+///
 pub fn read_int64_le(stream: FileStream) -> Result(Int, FileStreamError) {
   use bits <- result.map(read_bytes_exact(stream, 8))
 
@@ -699,6 +701,9 @@ pub fn read_int64_le(stream: FileStream) -> Result(Int, FileStreamError) {
 }
 
 /// Reads a big-endian 64-bit signed integer from a file stream.
+///
+/// On the JavaScript target, only values from `-(2^53 - 1)` to `2^53 - 1` are
+/// read exactly because larger integers can't be precisely represented.
 ///
 pub fn read_int64_be(stream: FileStream) -> Result(Int, FileStreamError) {
   use bits <- result.map(read_bytes_exact(stream, 8))
@@ -709,6 +714,9 @@ pub fn read_int64_be(stream: FileStream) -> Result(Int, FileStreamError) {
 
 /// Reads a little-endian 64-bit unsigned integer from a file stream.
 ///
+/// On the JavaScript target, only values up to `2^53 - 1` are read exactly
+/// because larger integers can't be precisely represented.
+///
 pub fn read_uint64_le(stream: FileStream) -> Result(Int, FileStreamError) {
   use bits <- result.map(read_bytes_exact(stream, 8))
 
@@ -717,6 +725,9 @@ pub fn read_uint64_le(stream: FileStream) -> Result(Int, FileStreamError) {
 }
 
 /// Reads a big-endian 64-bit unsigned integer from a file stream.
+///
+/// On the JavaScript target, only values up to `2^53 - 1` are read exactly
+/// because larger integers can't be precisely represented.
 ///
 pub fn read_uint64_be(stream: FileStream) -> Result(Int, FileStreamError) {
   use bits <- result.map(read_bytes_exact(stream, 8))
@@ -772,10 +783,10 @@ pub fn read_float64_be(stream: FileStream) -> Result(Float, FileStreamError) {
 ///
 /// ```gleam
 /// read_list(stream, read_int32_le, 2)
-/// |> Ok([1, 2])
+/// // -> Ok([1, 2])
 ///
 /// read_list(stream, read_float64_be, 4)
-/// |> Ok([1.0, 2.0])
+/// // -> Ok([1.0, 2.0, 3.0, 4.0])
 /// ```
 ///
 pub fn read_list(

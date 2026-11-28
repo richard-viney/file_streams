@@ -24,7 +24,7 @@ pub type FileOpenMode {
   ///
   /// The purpose of this option is to increase performance by reducing the
   /// number of operating system calls. Thus, `file_stream.write_*` calls must
-  /// be for sizes significantly less than `size`, and should not interspersed
+  /// be for sizes significantly less than `size`, and should not be interspersed
   /// by too many other file operations.
   ///
   /// When this option is used, the result of `file_stream.write_*` calls can
@@ -35,11 +35,11 @@ pub type FileOpenMode {
   /// For example, when `DelayedWrite` is used, after a number of
   /// `file_stream.write_*` calls,
   /// [`file_stream.close()`](./file_stream.html#close) can return
-  /// `Error(FileStreamError(Enospc)))` as there is not enough space on the
+  /// `Error(Enospc)` as there is not enough space on the
   /// device for previously written data.
   /// [`file_stream.close()`](./file_stream.html#close) must be called again, as
   /// the file is still open.
-  /// 
+  ///
   /// This mode is ignored on the JavaScript target.
   DelayedWrite(size: Int, delay: Int)
 
@@ -59,12 +59,12 @@ pub type FileOpenMode {
   ///
   /// The text encoding of an open file stream can be changed with
   /// [`file_stream.set_encoding()`](./file_stream.html#set_encoding) function.
-  /// 
+  ///
   /// This mode is not supported on the JavaScript target.
   Encoding(encoding: TextEncoding)
 
   /// The file is opened for writing. It is created if it does not exist. If the
-  /// file exists, `Error(FileStreamError(Eexist))` is returned by
+  /// file exists, `Error(Eexist)` is returned by
   /// [`file_stream.open()`](./file_stream.html#open).
   ///
   /// This option does not guarantee exclusiveness on file systems not
@@ -86,8 +86,11 @@ pub type FileOpenMode {
   /// - A remote Erlang file server cannot be used. The computer on which the
   ///   Erlang node is running must have access to the file system (directly or
   ///   through NFS).
-  /// 
-  /// This mode is ignored on the JavaScript target.
+  ///
+  /// On the JavaScript target, this mode has no effect on performance, but it
+  /// still means that text is written as UTF-8 by
+  /// [`file_stream.write_chars()`](./file_stream.html#write_chars), which is
+  /// only supported on JavaScript for file streams opened in this mode.
   Raw
 
   /// The file, which must exist, is opened for reading.
@@ -102,7 +105,7 @@ pub type FileOpenMode {
   /// If `file_stream.read_*` calls are for sizes not significantly less than
   /// `size` bytes, or are greater than `size` bytes, no performance gain can be
   /// expected.
-  /// 
+  ///
   /// This mode is ignored on the JavaScript target.
   ReadAhead(size: Int)
 
