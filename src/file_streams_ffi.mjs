@@ -9,7 +9,7 @@ import {
   writeSync,
 } from "node:fs";
 import { BitArray$BitArray, Result$Ok, Result$Error } from "./gleam.mjs";
-import { Option$Some } from "../gleam_stdlib/gleam/option.mjs";
+import { Option$None, Option$Some } from "../gleam_stdlib/gleam/option.mjs";
 import {
   FileAccess$NoAccess,
   FileAccess$Read,
@@ -296,23 +296,42 @@ function check_type(stats) {
   return FileType$Other();
 }
 
+// Returns the effective user and group IDs of the process, `null` if the
+// platform doesn't have them, i.e. Windows, or `undefined` if they can't be
+// read, e.g. on Deno without the `--allow-sys` permission.
+function effective_ids() {
+  const proc = globalThis.process;
+  if (
+    typeof proc?.geteuid !== "function" ||
+    typeof proc?.getegid !== "function"
+  ) {
+    return null;
+  }
+
+  try {
+    return { uid: proc.geteuid(), gid: proc.getegid() };
+  } catch {
+    return undefined;
+  }
+}
+
 function check_access(stats) {
   let read, write;
 
   let { S_IRUSR, S_IWUSR, S_IRGRP, S_IWGRP, S_IROTH, S_IWOTH } = constants;
   let mode = stats.mode;
 
+  const ids = effective_ids();
+  if (ids === undefined) {
+    return Option$None();
+  }
+
   // On Windows there are no POSIX user and group IDs, and the mode's owner bits
   // reflect the file's read-only attribute. This matches Erlang on Windows.
-  const proc = globalThis.process;
-  if (
-    typeof proc?.geteuid !== "function" ||
-    typeof proc?.getegid !== "function" ||
-    stats.uid === proc.geteuid()
-  ) {
+  if (ids === null || stats.uid === ids.uid) {
     read = (mode & S_IRUSR) !== 0;
     write = (mode & S_IWUSR) !== 0;
-  } else if (stats.gid === proc.getegid()) {
+  } else if (stats.gid === ids.gid) {
     read = (mode & S_IRGRP) !== 0;
     write = (mode & S_IWGRP) !== 0;
   } else {
@@ -321,18 +340,18 @@ function check_access(stats) {
   }
 
   if (read && write) {
-    return FileAccess$ReadWrite();
+    return Option$Some(FileAccess$ReadWrite());
   }
 
   if (read) {
-    return FileAccess$Read();
+    return Option$Some(FileAccess$Read());
   }
 
   if (write) {
-    return FileAccess$Write();
+    return Option$Some(FileAccess$Write());
   }
 
-  return FileAccess$NoAccess();
+  return Option$Some(FileAccess$NoAccess());
 }
 
 export function file_read_file_info(io_device) {
@@ -346,7 +365,7 @@ export function file_read_file_info(io_device) {
     return Result$Ok([
       Option$Some(stats.size),
       Option$Some(check_type(stats)),
-      Option$Some(check_access(stats)),
+      check_access(stats),
       Option$Some(Math.floor(stats.atimeMs / 1000)),
       Option$Some(Math.floor(stats.mtimeMs / 1000)),
       Option$Some(Math.floor(stats.ctimeMs / 1000)),

@@ -22,6 +22,9 @@ pub type FileInfo {
     /// process's effective user and group IDs. Other ways of getting access
     /// aren't taken into account, such as running as root, supplementary
     /// groups, and ACLs.
+    ///
+    /// This is `None` on Deno if the `--allow-sys` permission hasn't been
+    /// granted, because it's needed to get the process's user and group IDs.
     access: Option(FileAccess),
     /// The time the file was last read, in whole seconds since the Unix epoch.
     atime: Option(Int),
