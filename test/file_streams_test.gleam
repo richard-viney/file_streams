@@ -613,3 +613,22 @@ pub fn exclusive_test() {
   assert simplifile.read(tmp_file_name) == Ok("Test")
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
+
+/// Test reading the info of a file stream opened with delayed writes.
+///
+pub fn read_file_info_delayed_write_test() {
+  let assert Ok(stream) = file_stream.open_write(tmp_file_name)
+
+  assert file_stream.write_bytes(stream, <<"0123456789">>) == Ok(Nil)
+
+  let assert Ok(info) = file_stream.read_file_info(stream)
+  assert info.size == option.Some(10)
+
+  assert file_stream.write_bytes(stream, <<"ab">>) == Ok(Nil)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert file_stream.read_file_info(stream) == Error(file_stream_error.Einval)
+
+  assert simplifile.read(tmp_file_name) == Ok("0123456789ab")
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}

@@ -23,7 +23,7 @@ file_access(Access) -> Access.
 % confused with the Erlang record.
 %
 file_read_file_info(Device) ->
-    case file:read_file_info(Device, [{time, posix}]) of
+    case read_handle_info(Device, [{time, posix}]) of
         {ok, FileInfo} -> {ok, {
             optional(FileInfo#file_info.size),
             optional(FileInfo#file_info.type),
@@ -45,6 +45,25 @@ file_read_file_info(Device) ->
         {error, terminated} -> {error, einval};
         {error, Error} -> {error, Error}
     end.
+
+% Calling `file:read_file_info/2` on a raw file stream opened with
+% `delayed_write` crashes the process that owns the file. This is because
+% `raw_file_io_delayed:read_handle_info/2` omits the name of the function to
+% call when it forwards the request to that process. Work around this by sending
+% the request to that process directly, with the function name included.
+%
+read_handle_info(
+    #file_descriptor{module = raw_file_io_delayed, data = #{pid := Pid, owner := Owner}},
+    Opts
+) when Owner =:= self() ->
+    try
+        gen_statem:call(Pid, [read_handle_info, Opts], infinity)
+    catch
+        exit:{normal, _} -> {error, einval};
+        exit:{noproc, _} -> {error, einval}
+    end;
+read_handle_info(Device, Opts) ->
+    file:read_file_info(Device, Opts).
 
 % Wraps io:get_line to return `{ok, Data}` on success instead of just `Data`
 %
