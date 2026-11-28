@@ -4,9 +4,9 @@ import file_streams/text_encoding.{type TextEncoding}
 /// [`file_stream.open()`](./file_stream.html#open).
 ///
 pub type FileOpenMode {
-  /// The file is opened for writing. It is created if it does not exist. Every
-  /// write operation to a file opened with `Append` takes place at the end of
-  /// the file.
+  /// The file is opened for writing. It is created if it does not exist, and
+  /// is not truncated if it does exist. Every write operation to a file opened
+  /// with `Append` takes place at the end of the file.
   Append
 
   /// Causes read operations on the file stream to return binaries rather than

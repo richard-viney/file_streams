@@ -1,7 +1,6 @@
 import {
   closeSync,
   constants,
-  existsSync,
   fstatSync,
   fsyncSync,
   ftruncateSync,
@@ -99,24 +98,35 @@ export function file_open(filename, mode) {
       return Result$Error(FileStreamError$Enotsup());
     }
 
-    // Determine the mode string
-    let mode_string;
-    if (mode_write) {
-      if (mode_read) {
-        if (existsSync(filename)) {
-          mode_string = "r+";
-        } else {
-          mode_string = "w+";
-        }
-      } else {
-        mode_string = "w";
-      }
+    // Determine the flags to open the file with. These match the flags Erlang
+    // uses, notably the file is only truncated when it is opened for writing
+    // without also being opened for reading or appending.
+    const { O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND } =
+      constants;
+
+    let flags;
+    if (mode_read && mode_write) {
+      flags = O_RDWR;
+    } else if (mode_write) {
+      flags = O_WRONLY;
     } else {
-      mode_string = "r";
+      flags = O_RDONLY;
+    }
+
+    if (mode_write) {
+      flags |= O_CREAT;
+
+      if (!mode_read && !mode_append) {
+        flags |= O_TRUNC;
+      }
+    }
+
+    if (mode_append) {
+      flags |= O_APPEND;
     }
 
     // Open the file
-    const fd = openSync(filename, mode_string);
+    const fd = openSync(filename, flags);
 
     const io_device = {
       fd,

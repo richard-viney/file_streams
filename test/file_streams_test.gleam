@@ -535,3 +535,27 @@ pub fn truncate_append_test() {
   assert simplifile.read_bits(tmp_file_name) == Ok(<<"0123ab">>)
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
+
+/// Opening a file in append mode must not truncate it.
+///
+pub fn append_existing_file_test() {
+  assert simplifile.write(tmp_file_name, "0123") == Ok(Nil)
+
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [file_open_mode.Append])
+  assert file_stream.write_bytes(stream, <<"ab">>) == Ok(Nil)
+  assert file_stream.position(stream, file_stream.CurrentLocation(0)) == Ok(6)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  let assert Ok(stream) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Append,
+      file_open_mode.Write,
+      file_open_mode.Raw,
+    ])
+  assert file_stream.write_bytes(stream, <<"cd">>) == Ok(Nil)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert simplifile.read(tmp_file_name) == Ok("0123abcd")
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
