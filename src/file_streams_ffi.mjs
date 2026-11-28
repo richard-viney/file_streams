@@ -43,31 +43,17 @@ import {
   RawReadResult$Error,
   RawReadResult$Ok,
 } from "./file_streams/internal/raw_read_result.mjs";
-import {
-  FileStreamError$Eacces,
-  FileStreamError$Ebadf,
-  FileStreamError$Eexist,
-  FileStreamError$Einval,
-  FileStreamError$Eio,
-  FileStreamError$Eisdir,
-  FileStreamError$Emfile,
-  FileStreamError$Enfile,
-  FileStreamError$Enodev,
-  FileStreamError$Enoent,
-  FileStreamError$Enospc,
-  FileStreamError$Enotdir,
-  FileStreamError$Enotsup,
-  FileStreamError$Eperm,
-  FileStreamError$Erofs,
-  FileStreamError$Etxtbsy,
-} from "./file_streams/file_stream_error.mjs";
+import * as file_stream_error from "./file_streams/file_stream_error.mjs";
+
+const { FileStreamError$Einval, FileStreamError$Eio, FileStreamError$Eisdir } =
+  file_stream_error;
 
 export function file_open(filename, mode) {
   mode = mode.toArray();
 
   // Text encodings are not supported on JavaScript
   if (mode.some(FileOpenMode$isEncoding)) {
-    return Result$Error(FileStreamError$Enotsup());
+    return Result$Error(file_stream_error.FileStreamError$Enotsup());
   }
 
   // Read relevant settings from the mode. Append and exclusive both imply
@@ -236,7 +222,7 @@ export function file_write(io_device, data) {
 
     // Check for an incomplete write
     if (bytes_written !== data.byteSize) {
-      return RawResult$Error(FileStreamError$Enospc());
+      return RawResult$Error(file_stream_error.FileStreamError$Enospc());
     }
 
     return RawResult$Ok();
@@ -407,60 +393,39 @@ export function file_truncate(io_device) {
 //
 
 export function file_read_line(_io_device) {
-  return RawReadResult$Error(FileStreamError$Enotsup());
+  return RawReadResult$Error(file_stream_error.FileStreamError$Enotsup());
 }
 
 export function io_get_line(_io_device) {
-  return RawReadResult$Error(FileStreamError$Enotsup());
+  return RawReadResult$Error(file_stream_error.FileStreamError$Enotsup());
 }
 
 export function io_get_chars(_io_device, _count) {
-  return RawReadResult$Error(FileStreamError$Enotsup());
+  return RawReadResult$Error(file_stream_error.FileStreamError$Enotsup());
 }
 
 export function io_put_chars(_io_device, _char_data) {
-  return Result$Error(FileStreamError$Enotsup());
+  return Result$Error(file_stream_error.FileStreamError$Enotsup());
 }
 
 export function io_setopts(_io_device, _opts) {
-  return RawResult$Error(FileStreamError$Enotsup());
+  return RawResult$Error(file_stream_error.FileStreamError$Enotsup());
 }
 
+// Converts an exception thrown by the `node:fs` module to a `FileStreamError`.
+// Error codes that have a matching `FileStreamError` variant are converted to
+// it, other error codes become `Eio`, and errors that don't have an error code,
+// such as those caused by an invalid argument, become `Einval`.
+//
 function map_error(error) {
-  switch (error.code) {
-    case "EACCES":
-      return FileStreamError$Eacces();
-    case "EBADF":
-      return FileStreamError$Ebadf();
-    case "EEXIST":
-      return FileStreamError$Eexist();
-    case "EISDIR":
-      return FileStreamError$Eisdir();
-    case "EMFILE":
-      return FileStreamError$Emfile();
-    case "ENOENT":
-      return FileStreamError$Enoent();
-    case "ENOTDIR":
-      return FileStreamError$Enotdir();
-    case "ENOSPC":
-      return FileStreamError$Enospc();
-    case "EPERM":
-      return FileStreamError$Eperm();
-    case "EROFS":
-      return FileStreamError$Erofs();
-    case "EIO":
-      return FileStreamError$Eio();
-    case "ENODEV":
-      return FileStreamError$Enodev();
-    case "ETXTBSY":
-      return FileStreamError$Etxtbsy();
-    case "EINVAL":
-      return FileStreamError$Einval();
-    case "ENFILE":
-      return FileStreamError$Enfile();
-    case undefined:
-      throw `Undefined error code for error: ${error}`;
-    default:
-      throw `Unrecognized error code: ${error.code}`;
+  const code = error?.code;
+
+  if (typeof code === "string" && /^E[A-Z0-9]+$/.test(code) && code !== "EOF") {
+    const constructor =
+      file_stream_error[`FileStreamError$E${code.slice(1).toLowerCase()}`];
+
+    return constructor === undefined ? FileStreamError$Eio() : constructor();
   }
+
+  return FileStreamError$Einval();
 }

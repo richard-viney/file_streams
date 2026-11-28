@@ -539,6 +539,13 @@ pub fn truncate_append_test() {
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
 
+pub fn invalid_filename_test() {
+  assert file_stream.open_read("a\u{0}b") == Error(file_stream_error.Einval)
+
+  assert file_stream.open_read(string.repeat("a", 5000))
+    == Error(file_stream_error.Enametoolong)
+}
+
 /// Opening a file in append mode must not truncate it.
 ///
 pub fn append_existing_file_test() {
