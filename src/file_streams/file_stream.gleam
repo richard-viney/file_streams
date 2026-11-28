@@ -461,7 +461,9 @@ fn file_read(io_device: IoDevice, byte_count: Int) -> RawReadResult(BitArray)
 
 /// Reads the requested number of bytes from a file stream. If the requested
 /// number of bytes can't be read prior to reaching the end of the file stream
-/// then `Error(Eof)` is returned.
+/// then `Error(Eof)` is returned. In this case the bytes that were read before
+/// reaching the end of the file stream are discarded, i.e. the position in the
+/// file stream is not restored.
 ///
 /// Returns `Error(Einval)` if `byte_count` is negative.
 ///
@@ -475,11 +477,19 @@ pub fn read_bytes_exact(
   byte_count: Int,
 ) -> Result(BitArray, FileStreamError) {
   case read_bytes(stream, byte_count) {
-    Ok(bytes) ->
-      case bit_array.byte_size(bytes) == byte_count {
+    Ok(bytes) -> {
+      let size = bit_array.byte_size(bytes)
+
+      // A read can return fewer bytes than requested before the end of the file
+      // stream is reached, e.g. when reading from a pipe, so keep reading until
+      // the requested number of bytes is reached
+      case size == byte_count {
         True -> Ok(bytes)
-        False -> Error(file_stream_error.Eof)
+        False ->
+          read_bytes_exact(stream, byte_count - size)
+          |> result.map(bit_array.append(bytes, _))
       }
+    }
 
     error -> error
   }
