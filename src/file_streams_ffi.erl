@@ -24,26 +24,26 @@ file_access(Access) -> Access.
 %
 file_read_file_info(Device) ->
     case file:read_file_info(Device, [{time, posix}]) of
-	{ok, FileInfo} -> {ok, {
-	    optional(FileInfo#file_info.size),
-	    optional(FileInfo#file_info.type),
-	    optional(file_access(FileInfo#file_info.access)),
-	    optional(FileInfo#file_info.atime),
-	    optional(FileInfo#file_info.mtime),
-	    optional(FileInfo#file_info.ctime),
-	    optional(FileInfo#file_info.mode),
-	    optional(FileInfo#file_info.links),
-	    optional(FileInfo#file_info.major_device),
-	    optional(FileInfo#file_info.minor_device),
-	    optional(FileInfo#file_info.inode),
-	    optional(FileInfo#file_info.uid),
-	    optional(FileInfo#file_info.gid)}};
+        {ok, FileInfo} -> {ok, {
+            optional(FileInfo#file_info.size),
+            optional(FileInfo#file_info.type),
+            optional(file_access(FileInfo#file_info.access)),
+            optional(FileInfo#file_info.atime),
+            optional(FileInfo#file_info.mtime),
+            optional(FileInfo#file_info.ctime),
+            optional(FileInfo#file_info.mode),
+            optional(FileInfo#file_info.links),
+            optional(FileInfo#file_info.major_device),
+            optional(FileInfo#file_info.minor_device),
+            optional(FileInfo#file_info.inode),
+            optional(FileInfo#file_info.uid),
+            optional(FileInfo#file_info.gid)}};
 
-	% A closed non-raw file stream returns `terminated`, which isn't a
-	% `FileStreamError`. Return `einval` instead, which is what a closed raw
-	% file stream returns.
-	{error, terminated} -> {error, einval};
-	{error, Error} -> {error, Error}
+        % A closed non-raw file stream returns `terminated`, which isn't a
+        % `FileStreamError`. Return `einval` instead, which is what a closed raw
+        % file stream returns.
+        {error, terminated} -> {error, einval};
+        {error, Error} -> {error, Error}
     end.
 
 % Wraps io:get_line to return `{ok, Data}` on success instead of just `Data`

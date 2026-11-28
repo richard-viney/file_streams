@@ -35,7 +35,10 @@ import {
   Location$isCur,
   Location$isEof,
 } from "./file_streams/internal/raw_location.mjs";
-import * as raw_result from "./file_streams/internal/raw_result.mjs";
+import {
+  RawResult$Error,
+  RawResult$Ok,
+} from "./file_streams/internal/raw_result.mjs";
 import {
   RawReadResult$Eof,
   RawReadResult$Error,
@@ -178,8 +181,8 @@ export function file_read(io_device, byte_count) {
 }
 
 export function file_write(io_device, data) {
-  if (is_closed(io_device) || data.bitSize % 8 !== 0) {
-    return new raw_result.Error(FileStreamError$Einval());
+  if (is_closed(io_device)) {
+    return RawResult$Error(FileStreamError$Einval());
   }
 
   try {
@@ -219,18 +222,18 @@ export function file_write(io_device, data) {
 
     // Check for an incomplete write
     if (bytes_written !== data.byteSize) {
-      return new raw_result.Error(FileStreamError$Enospc());
+      return RawResult$Error(FileStreamError$Enospc());
     }
 
-    return new raw_result.Ok();
+    return RawResult$Ok();
   } catch (e) {
-    return new raw_result.Error(map_error(e));
+    return RawResult$Error(map_error(e));
   }
 }
 
 export function file_close(io_device) {
   if (is_closed(io_device)) {
-    return new raw_result.Error(FileStreamError$Einval());
+    return RawResult$Error(FileStreamError$Einval());
   }
 
   try {
@@ -238,9 +241,9 @@ export function file_close(io_device) {
 
     io_device.fd = -1;
 
-    return new raw_result.Ok();
+    return RawResult$Ok();
   } catch (e) {
-    return new raw_result.Error(map_error(e));
+    return RawResult$Error(map_error(e));
   }
 }
 
@@ -354,21 +357,21 @@ export function file_read_file_info(io_device) {
 
 export function file_sync(io_device) {
   if (is_closed(io_device)) {
-    return new raw_result.Error(FileStreamError$Einval());
+    return RawResult$Error(FileStreamError$Einval());
   }
 
   try {
     fsyncSync(io_device.fd);
 
-    return new raw_result.Ok();
+    return RawResult$Ok();
   } catch (e) {
-    return new raw_result.Error(map_error(e));
+    return RawResult$Error(map_error(e));
   }
 }
 
 export function file_truncate(io_device) {
   if (is_closed(io_device)) {
-    return new raw_result.Error(FileStreamError$Einval());
+    return RawResult$Error(FileStreamError$Einval());
   }
 
   try {
@@ -378,9 +381,9 @@ export function file_truncate(io_device) {
     // the file and appends use the new size
     io_device.size = io_device.position;
 
-    return new raw_result.Ok();
+    return RawResult$Ok();
   } catch (e) {
-    return new raw_result.Error(map_error(e));
+    return RawResult$Error(map_error(e));
   }
 }
 
@@ -397,7 +400,7 @@ export function io_get_line(_io_device) {
   return RawReadResult$Error(FileStreamError$Enotsup());
 }
 
-export function io_get_chars(_io_device, _char_data) {
+export function io_get_chars(_io_device, _count) {
   return RawReadResult$Error(FileStreamError$Enotsup());
 }
 
@@ -405,8 +408,8 @@ export function io_put_chars(_io_device, _char_data) {
   return Result$Error(FileStreamError$Enotsup());
 }
 
-export function io_setopts(_io_device) {
-  return new raw_result.Error(FileStreamError$Enotsup());
+export function io_setopts(_io_device, _opts) {
+  return RawResult$Error(FileStreamError$Enotsup());
 }
 
 function map_error(error) {
