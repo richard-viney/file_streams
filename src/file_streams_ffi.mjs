@@ -6,7 +6,6 @@ import {
   ftruncateSync,
   openSync,
   readSync,
-  statSync,
   writeSync,
 } from "node:fs";
 import { BitArray$BitArray, Result$Ok, Result$Error } from "./gleam.mjs";
@@ -63,82 +62,79 @@ import {
 } from "./file_streams/file_stream_error.mjs";
 
 export function file_open(filename, mode) {
+  mode = mode.toArray();
+
+  // Text encodings are not supported on JavaScript
+  if (mode.some(FileOpenMode$isEncoding)) {
+    return Result$Error(FileStreamError$Enotsup());
+  }
+
+  // Read relevant settings from the mode. Append implies write, which matches
+  // Erlang.
+  let mode_read = mode.some(FileOpenMode$isRead);
+  const mode_append = mode.some(FileOpenMode$isAppend);
+  const mode_write = mode.some(FileOpenMode$isWrite) || mode_append;
+
+  // Default to read
+  if (!mode_read && !mode_write) {
+    mode_read = true;
+  }
+
+  // Determine the flags to open the file with. These match the flags Erlang
+  // uses, notably the file is only truncated when it is opened for writing
+  // without also being opened for reading or appending.
+  const { O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND } = constants;
+
+  let flags;
+  if (mode_read && mode_write) {
+    flags = O_RDWR;
+  } else if (mode_write) {
+    flags = O_WRONLY;
+  } else {
+    flags = O_RDONLY;
+  }
+
+  if (mode_write) {
+    flags |= O_CREAT;
+
+    if (!mode_read && !mode_append) {
+      flags |= O_TRUNC;
+    }
+  }
+
+  if (mode_append) {
+    flags |= O_APPEND;
+  }
+
+  let fd;
   try {
-    let size = 0;
-
-    try {
-      const stats = statSync(filename);
-
-      // Return an error if the filename is a directory
-      if (stats.isDirectory()) {
-        return Result$Error(FileStreamError$Eisdir());
-      }
-
-      // Store size of the file if it exists so that seeks done relative to the
-      // end of the file are possible
-      size = stats.size;
-    } catch {}
-
-    // Read relevant settings from the mode
-    mode = mode.toArray();
-    let mode_read = mode.some((mode) => FileOpenMode$isRead(mode));
-    let mode_write = mode.some((mode) => FileOpenMode$isWrite(mode));
-    let mode_append = mode.some((mode) => FileOpenMode$isAppend(mode));
-
-    // Append implies write
-    mode_write ||= mode_append;
-
-    // Default to read
-    if (!mode_read && !mode_write) {
-      mode_read = true;
-    }
-
-    // Text encodings are not supported on JavaScript
-    if (mode.some(FileOpenMode$isEncoding)) {
-      return Result$Error(FileStreamError$Enotsup());
-    }
-
-    // Determine the flags to open the file with. These match the flags Erlang
-    // uses, notably the file is only truncated when it is opened for writing
-    // without also being opened for reading or appending.
-    const { O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND } =
-      constants;
-
-    let flags;
-    if (mode_read && mode_write) {
-      flags = O_RDWR;
-    } else if (mode_write) {
-      flags = O_WRONLY;
-    } else {
-      flags = O_RDONLY;
-    }
-
-    if (mode_write) {
-      flags |= O_CREAT;
-
-      if (!mode_read && !mode_append) {
-        flags |= O_TRUNC;
-      }
-    }
-
-    if (mode_append) {
-      flags |= O_APPEND;
-    }
-
-    // Open the file
-    const fd = openSync(filename, flags);
-
-    const io_device = {
-      fd,
-      position: 0,
-      size,
-      mode_append,
-    };
-
-    return Result$Ok(io_device);
+    fd = openSync(filename, flags);
   } catch (e) {
     return Result$Error(map_error(e));
   }
+
+  // Opening a directory for reading succeeds on some platforms, so return an
+  // error for it, which matches Erlang
+  try {
+    if (fstatSync(fd).isDirectory()) {
+      closeSync(fd);
+      return Result$Error(FileStreamError$Eisdir());
+    }
+  } catch (e) {
+    try {
+      closeSync(fd);
+    } catch {}
+
+    return Result$Error(map_error(e));
+  }
+
+  const io_device = {
+    fd,
+    position: 0,
+    mode_append,
+  };
+
+  return Result$Ok(io_device);
 }
 
 // A closed file stream has its fd set to -1 by `file_close()`. Operations on a
@@ -146,6 +142,13 @@ export function file_open(filename, mode) {
 // closed raw file stream.
 function is_closed(io_device) {
   return io_device.fd === -1;
+}
+
+// Returns the current size of the file. This is read every time it's needed
+// rather than being cached so that changes to the file made through other file
+// streams and processes are seen, which matches Erlang.
+function file_size(io_device) {
+  return fstatSync(io_device.fd).size;
 }
 
 export function file_read(io_device, byte_count) {
@@ -196,8 +199,12 @@ export function file_write(io_device, data) {
   }
 
   try {
+    // In append mode the file is opened with `O_APPEND` so the data is always
+    // written at the end of the file. The size of the file is used as the
+    // position so that the position of the file stream can be updated, which
+    // matches Erlang.
     const position = io_device.mode_append
-      ? io_device.size
+      ? file_size(io_device)
       : io_device.position;
 
     let buffer = data.rawBuffer;
@@ -217,18 +224,7 @@ export function file_write(io_device, data) {
       position,
     );
 
-    // Update the file's size and position depending if it is in append mode.
-    // Appending moves the position to the end of the file, which matches
-    // Erlang.
-    if (io_device.mode_append) {
-      io_device.size += bytes_written;
-      io_device.position = io_device.size;
-    } else {
-      io_device.position += bytes_written;
-      if (io_device.position > io_device.size) {
-        io_device.size = io_device.position;
-      }
-    }
+    io_device.position = position + bytes_written;
 
     // Check for an incomplete write
     if (bytes_written !== data.byteSize) {
@@ -262,20 +258,24 @@ export function file_position(io_device, location) {
     return Result$Error(FileStreamError$Einval());
   }
 
-  let new_position = location.offset;
-  if (Location$isEof(location)) {
-    new_position += io_device.size;
-  } else if (Location$isCur(location)) {
-    new_position += io_device.position;
+  try {
+    let new_position = location.offset;
+    if (Location$isEof(location)) {
+      new_position += file_size(io_device);
+    } else if (Location$isCur(location)) {
+      new_position += io_device.position;
+    }
+
+    if (new_position < 0) {
+      return Result$Error(FileStreamError$Einval());
+    }
+
+    io_device.position = new_position;
+
+    return Result$Ok(io_device.position);
+  } catch (e) {
+    return Result$Error(map_error(e));
   }
-
-  if (new_position < 0) {
-    return Result$Error(FileStreamError$Einval());
-  }
-
-  io_device.position = new_position;
-
-  return Result$Ok(io_device.position);
 }
 
 function check_type(stats) {
@@ -386,10 +386,6 @@ export function file_truncate(io_device) {
 
   try {
     ftruncateSync(io_device.fd, io_device.position);
-
-    // Keep the cached size in sync so that later seeks relative to the end of
-    // the file and appends use the new size
-    io_device.size = io_device.position;
 
     return RawResult$Ok();
   } catch (e) {

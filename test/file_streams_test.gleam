@@ -559,3 +559,38 @@ pub fn append_existing_file_test() {
   assert simplifile.read(tmp_file_name) == Ok("0123abcd")
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
+
+pub fn open_write_existing_file_test() {
+  assert simplifile.write(tmp_file_name, "0123456789") == Ok(Nil)
+
+  let assert Ok(stream) = file_stream.open_write(tmp_file_name)
+  assert file_stream.position(stream, file_stream.EndOfFile(0)) == Ok(0)
+  assert file_stream.write_bytes(stream, <<"ab">>) == Ok(Nil)
+  assert file_stream.close(stream) == Ok(Nil)
+
+  assert simplifile.read(tmp_file_name) == Ok("ab")
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
+/// Seeks relative to the end of the file must see data written to the file by
+/// other file streams.
+///
+pub fn end_of_file_position_test() {
+  assert simplifile.write(tmp_file_name, "0123") == Ok(Nil)
+
+  let assert Ok(stream_a) =
+    file_stream.open(tmp_file_name, [
+      file_open_mode.Read,
+      file_open_mode.Write,
+      file_open_mode.Raw,
+    ])
+  let assert Ok(stream_b) = file_stream.open_read(tmp_file_name)
+
+  assert file_stream.position(stream_a, file_stream.EndOfFile(0)) == Ok(4)
+  assert file_stream.write_bytes(stream_a, <<"4567">>) == Ok(Nil)
+  assert file_stream.position(stream_b, file_stream.EndOfFile(0)) == Ok(8)
+
+  assert file_stream.close(stream_a) == Ok(Nil)
+  assert file_stream.close(stream_b) == Ok(Nil)
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
