@@ -36,7 +36,10 @@ jobs:
         id: semantic-release
         uses: cycjimmy/semantic-release-action@v8
         with:
-          extra_plugins: conventional-changelog-conventionalcommits
+          # Version 10 of this preset requires conventional-changelog-writer@9,
+          # but the release notes generator bundled with this action uses
+          # conventional-changelog-writer@8
+          extra_plugins: conventional-changelog-conventionalcommits@9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
