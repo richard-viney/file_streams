@@ -753,6 +753,9 @@ pub fn read_float64_be(stream: FileStream) -> Result(Float, FileStreamError) {
 /// e.g. two little-endian 32-bit integers, or four big-endian 64-bit floats,
 /// and returns the values in a list.
 ///
+/// If `item_count` is zero or negative then no values are read and `Ok([])` is
+/// returned.
+///
 /// ## Examples
 ///
 /// ```gleam
@@ -778,9 +781,9 @@ fn do_read_list(
   item_count: Int,
   acc: List(a),
 ) -> Result(List(a), FileStreamError) {
-  case item_count {
-    0 -> Ok(acc)
-    _ ->
+  case item_count <= 0 {
+    True -> Ok(acc)
+    False ->
       case item_read_fn(stream) {
         Ok(item) ->
           do_read_list(stream, item_read_fn, item_count - 1, [item, ..acc])
