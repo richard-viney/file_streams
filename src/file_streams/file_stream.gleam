@@ -429,6 +429,8 @@ fn file_truncate(io_device: IoDevice) -> RawResult
 /// If the end of the file stream is encountered before any bytes can be read
 /// then `Error(Eof)` is returned.
 ///
+/// Returns `Error(Einval)` if `byte_count` is negative.
+///
 /// This function is supported when the file stream was opened in `Raw` mode or
 /// it uses the default `Latin1` text encoding. If this is not the case then
 /// use [`read_chars()`](#read_chars) or [`read_line()`](#read_line).
@@ -441,6 +443,8 @@ pub fn read_bytes(
     stream.encoding != None && stream.encoding != Some(Latin1),
     Error(file_stream_error.Enotsup),
   )
+
+  use <- bool.guard(byte_count < 0, Error(file_stream_error.Einval))
 
   case file_read(stream.io_device, byte_count) {
     raw_read_result.Ok(bytes) -> Ok(bytes)
@@ -456,6 +460,8 @@ fn file_read(io_device: IoDevice, byte_count: Int) -> RawReadResult(BitArray)
 /// Reads the requested number of bytes from a file stream. If the requested
 /// number of bytes can't be read prior to reaching the end of the file stream
 /// then `Error(Eof)` is returned.
+///
+/// Returns `Error(Einval)` if `byte_count` is negative.
 ///
 /// This function is supported when the file stream was opened in `Raw` mode or
 /// it uses the default `Latin1` text encoding. If this is not the case then use
@@ -552,6 +558,8 @@ fn file_read_line(io_device: IoDevice) -> RawReadResult(BitArray)
 /// characters may be fewer than the number that was requested if the end of the
 /// stream is reached.
 ///
+/// Returns `Error(Einval)` if `count` is negative.
+///
 /// This function is not supported for file streams opened in `Raw` mode. Use
 /// the [`read_line()`](#read_line) function instead.
 ///
@@ -561,6 +569,8 @@ pub fn read_chars(
   stream: FileStream,
   count: Int,
 ) -> Result(String, FileStreamError) {
+  use <- bool.guard(count < 0, Error(file_stream_error.Einval))
+
   case stream.encoding {
     Some(_) ->
       case io_get_chars(stream.io_device, count) {

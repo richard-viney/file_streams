@@ -150,6 +150,10 @@ export function file_read(io_device, byte_count) {
     return RawReadResult$Error(FileStreamError$Einval());
   }
 
+  if (!Number.isInteger(byte_count) || byte_count < 0) {
+    return RawReadResult$Error(FileStreamError$Einval());
+  }
+
   try {
     // Reading zero bytes always succeeds
     if (byte_count === 0) {

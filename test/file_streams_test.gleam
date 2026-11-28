@@ -539,6 +539,21 @@ pub fn truncate_append_test() {
   assert simplifile.delete(tmp_file_name) == Ok(Nil)
 }
 
+pub fn negative_count_test() {
+  assert simplifile.write(tmp_file_name, "Test") == Ok(Nil)
+
+  let assert Ok(stream) = file_stream.open_read(tmp_file_name)
+
+  assert file_stream.read_bytes(stream, -1) == Error(file_stream_error.Einval)
+  assert file_stream.read_bytes_exact(stream, -1)
+    == Error(file_stream_error.Einval)
+  assert file_stream.read_chars(stream, -1) == Error(file_stream_error.Einval)
+  assert file_stream.read_bytes(stream, 4) == Ok(<<"Test">>)
+
+  assert file_stream.close(stream) == Ok(Nil)
+  assert simplifile.delete(tmp_file_name) == Ok(Nil)
+}
+
 pub fn invalid_filename_test() {
   assert file_stream.open_read("a\u{0}b") == Error(file_stream_error.Einval)
 
